@@ -153,6 +153,7 @@
 
 read_pos <- function(path = NULL,
                      default.OD = NULL) {
+  . <- j_variable <- NULL
   current.opciones <- options()
   on.exit(options(current.opciones), add = TRUE)
   options(digits = 8)

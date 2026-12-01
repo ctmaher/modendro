@@ -91,6 +91,7 @@
 #' Larsson & Larsson (2024) \emph{CDendro and CooRecorder programs of the CDendro package},
 #'  Cybis Elektronik & Data AB. https://www.cybis.se/forfun/dendro/index.htm
 #'
+#' @import data.table
 #' @importFrom DescTools TukeyBiweight
 #'
 #' @export

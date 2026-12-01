@@ -33,6 +33,7 @@
 #'  Cybis Elektronik & Data AB. https://www.cybis.se/forfun/dendro/index.htm
 #'
 #' @import dplR
+#' @import data.table
 #'
 #' @export
 #'

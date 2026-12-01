@@ -189,6 +189,7 @@
 #'
 #' @import dplR
 #' @import stats
+#' @import data.table
 #' @importFrom DescTools TukeyBiweight
 #'
 #' @export
@@ -244,7 +245,7 @@ d_detrend <- function(data = NULL,
                       detrend.method = "AgeDepSpline",
                       nyrs = c(10, 30),
                       event.type = "release") {
-
+  . <- j_variable <- NULL
   #### Error catching
   # The function cannot do anything if data is NULL
   stopifnot(
