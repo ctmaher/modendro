@@ -15,9 +15,9 @@ d_detrend(
 )
 }
 \arguments{
-\item{data}{The collection of raw tree-ring series you wish to disturbance-detrend. Can be class
-\code{"rwl"} (e.g., read in by \code{\link[dplR]{read.rwl}}) or \code{"data.frame"} (long format). If
-\code{"data.frame"} you need at least these 3 columns: \code{"series"}, \code{"year"}, & \code{"rw"}.}
+\item{data}{The collection of raw tree-ring series you wish to disturbance-detrend. Can be
+rwl-format (e.g., read in by \code{\link[dplR]{read.rwl}}) or long-format (\code{data.frame} or
+\code{data.table}). If long-format, you need at least these 3 columns: \code{"series"}, \code{"year"}, & \code{"rw"}.}
 
 \item{win.len}{The window length, in years, for calculating percent growth change from moving
 averages of raw ring width. Default is 15 years.}

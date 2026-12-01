@@ -21,9 +21,9 @@
 #' parameters in Druckenbrod et al. (2024). A note of caution that this algorithm was built and
 #' parameterized for release events - the behavior of suppression detrending has not been evaluated.
 #'
-#' @param data The collection of raw tree-ring series you wish to disturbance-detrend. Can be class
-#' `"rwl"` (e.g., read in by \code{\link[dplR]{read.rwl}}) or `"data.frame"` (long format). If
-#' `"data.frame"` you need at least these 3 columns: `"series"`, `"year"`, & `"rw"`.
+#' @param data The collection of raw tree-ring series you wish to disturbance-detrend. Can be
+#' rwl-format (e.g., read in by \code{\link[dplR]{read.rwl}}) or long-format (`data.frame` or
+#' `data.table`). If long-format, you need at least these 3 columns: `"series"`, `"year"`, & `"rw"`.
 #' @param win.len The window length, in years, for calculating percent growth change from moving
 #' averages of raw ring width. Default is 15 years.
 #' @param pgc.thresh Percent growth change (pgc) threshold for detection of disturbance events.
@@ -245,105 +245,21 @@ d_detrend <- function(data = NULL,
                       nyrs = c(10, 30),
                       event.type = "release") {
 
-  #### Initial error catching
-  ## data
+  #### Error catching
+  # The function cannot do anything if data is NULL
   stopifnot(
-    "data is not an object of class 'rwl', 'data.frame', 'data.table', or 'matrix'" =
-      data.class(data) %in% "rwl" ||
-      data.class(data) %in% "matrix" ||
-      is.data.frame(data)
+    "You must provide tree-ring data to the data argument" =
+      !is.null(data)
   )
 
+  #### data format detection and conversion ####
+  # Also does some quality checking. Leverages rwl_longer() and longer_rwl()
+  data <- rwl_dt_conv(data = data,
+                      series.name = "series",
+                      dat.name = "rw",
+                      new.val.internal.na = 0)
 
-
-  ## If data is an rwl, do some specific checks here
-  if (any(class(data) %in% "rwl")) {
-    stopifnot(
-      "rwl has no rownames (must be years only) or no colnames (must be series IDs only)" =
-        !is.null(rownames(data)) |
-        !is.null(colnames(data))
-    )
-
-    if (apply(data, MARGIN = 2, FUN = \(x) all(is.na(x))) |> any() == TRUE) {
-      these_are_NA <-
-        colnames(data)[which(apply(data, MARGIN = 2, FUN = \(x) all(is.na(x))) == TRUE)]
-      stop("The following series have no values (all NAs): " ,
-           paste(these_are_NA, collapse = ", "))
-    }
-
-    # catch any negative values here and set to 0
-    if (any(data < 0, na.rm = TRUE)) {
-      data[which(data < 0), ] <- 0
-      warning(
-        "One or more negative values detected in the rwl file. These were replaced with 0s.
-              Check your data to make sure this is correct
-        (e.g., sometimes -9999 is used as a place-holder value for 0 rings)."
-      )
-    }
-
-    ## Convert to long format and make sure there are no internal NAs in the series
-    data <- rwl_longer(
-      rwl = data,
-      series.name = "series",
-      dat.name = "rw",
-      new.val.internal.na = 0,
-      trim = TRUE
-    )
-  } # else assume long-format data
-
-  ## If data is not a data.table, make it one
-  if (!is.data.table(data)) {
-    data <- as.data.table(data)
-  }
-
-  ##
-  # If the data and references are long-format data.frames, we need certain columns
-  ##
-  stopifnot(
-    "data does not have a year column?" =
-      any(colnames(data) %in% c("Year", "year")) == TRUE
-  )
-
-  # make sure that "year" columns are labelled as such
-  colnames(data)[which((colnames(data) %in% c("Year", "year")) == T)] <- "year"
-
-  # general check
-  stopifnot(
-    "data needs to contain these 3 columns: 'series', 'year', & 'rw'" =
-      any(colnames(data) %in% "series") ||
-      any(colnames(data) %in% "year") ||
-      length(grep("rw", colnames(data))) > 0
-  )
-
-  # make sure that "rw" column is labelled as such
-  colnames(data)[grep("rw", colnames(data))] <- "rw"
-
-  # Make sure these columns are the right kind of data (year & rw need to be numeric)
-  stopifnot(
-    "year variable in data not numeric or integer" =
-      is.numeric(data[["year"]]) |
-      is.integer(data[["year"]]) |
-      is.double(data[["year"]])
-  )
-
-  stopifnot(
-    "ring width ('rw') variable in data not numeric or integer" =
-      is.numeric(data[["rw"]]) ||
-      is.integer(data[["rw"]]) ||
-      is.double(data[["rw"]])
-  )
-
-  # Also need to make sure there are no internal NAs in rw or year columns (this will not be the
-  # case if data started as an rwl, but might be if user supplies data)
-  noNA.data <- data[, rw := replace_internal_NAs(dat, new.val = 0),
-                    env = list(dat = dat.name), by = series]
-
-  if (any(noNA.data[,"rw"] != data[,"rw"])) {
-    warning("\nSome series had internal NA values. These were replaced with 0s.\n")
-  }
-
-  data <- noNA.data
-
+  ### More error catching
   ## win.len
   stopifnot(
     "win.len must be a numeric vector >= 5 & length = 1" =
@@ -666,8 +582,8 @@ d_detrend <- function(data = NULL,
               formula(rwi ~ a * ((x - t) ^ 1) * exp(-c * (x - t)) + d)
 
             # Set up some start values & constraints for a, based on event.type (release or suppression)
-            a_start <- ifelse(event.ind$max.ind[i] > 0, 0.1, -0.1) # max.ind is an absolute value
-            if (event.ind$max.ind[i] > 0) {
+            a_start <- ifelse(event.ind$max.val[i] > 0, 0.1, -0.1) # max.val is neg for suppression
+            if (event.ind$max.val[i] > 0) {
               a_const <- c(0.005, 5)
             } else {
               a_const <- c(-5, -0.005)
@@ -830,7 +746,7 @@ d_detrend <- function(data = NULL,
 
 
     ## Rbind the disturbance detrending iterations to a data.table
-    ddtrd <- rbindlist(d.detrend.iter)
+    ddtrd <- data.table::rbindlist(d.detrend.iter)
 
     # ggplot(ddtrd) +
     #   geom_hline(yintercept = 0, color = "red") +

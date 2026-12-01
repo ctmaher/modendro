@@ -5,21 +5,23 @@
 \title{Highlight interannual variability in tree ring series by computing ring width as the proportion
 of the last 2 years, limited by a variance cut-off}
 \usage{
-p2yrsL(rwl = NULL, limit = 2.6, out.format = "long")
+p2yrsL(data = NULL, limit = 2.6, out.format = "long")
 }
 \arguments{
-\item{rwl}{A rwl object (read in by dplR's \code{\link[dplR]{read.rwl}}). Essentially a
+\item{data}{A rwl object (read in by dplR's \code{\link[dplR]{read.rwl}}). Essentially a
 data.frame with columns names as series IDs and years as rownames.}
 
 \item{limit}{A numeric vector specifying the number of standard deviations beyond the mean to
-limit (cut off) the resulting series. Default is 2.6, the same value used in
+limit (cut off) the resulting series. The default is 2.6, the same value used in
 CDendro and CooRecorder.}
+
+\item{out.format}{A character vector specifying output format. Options are c('long', 'rwl).}
 }
 \value{
 A rwl-style data.frame with the transformed ring width series.
 }
 \description{
-This function implements Lars-Ake Larsson's (author of the popular CooRecorder and CDendro
+This function implements Lars-Åke Larsson's (author of the popular CooRecorder and CDendro
 programs) proportion of the last two years (limited) P2YrsL standardizing. This is calculated
 as i = rw(c)/rw(c) + rw(c-1), with a cut off of 2.6x the SD for the whole series
 (for details see: https://cdendro.se/wiki/index.php/Normalization).

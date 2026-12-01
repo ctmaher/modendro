@@ -245,7 +245,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
   # Apply the standardization to each element of the list
   std.all <- lapply(dat.ref.list, FUN = \(x) {
     if (std.method %in% "p2yrsL") {
-      std.df <- p2yrsL(rwl = x, limit = 2.6, out.format = "long")
+      std.df <- p2yrsL(data = x, limit = 2.6, out.format = "long")
       data.table::setnames(std.df, old = "p2yrsL", new = "std.series")
     }
 
