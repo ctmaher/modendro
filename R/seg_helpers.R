@@ -85,7 +85,7 @@ seg_agree <- function(seg.res, n.refs, min.frac = 0.5) {
   seg.res[agree, on = "seg.id",
           `:=`(n.agree = i.n.agree, agree.refs = i.agree.refs)]
   seg.res[, agreement := paste(n.agree, n.refs, sep = "/")]
-  data.table::setorder(seg.res, series, -n.agree, seg.start)
-  seg.res[, .(series, reference, offset, seg.start, seg.end, seg.len, whole.series,
+  data.table::setorder(seg.res, series, -offset.corr, -n.agree)
+  seg.res[, .(series, offset, seg.end, seg.len,
               as.dated.corr, as.dated.p, offset.corr, offset.p, agreement, agree.refs)]
 }

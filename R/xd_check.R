@@ -53,10 +53,10 @@
 #' between series and references must be at least 15 years.
 #' @param p.thresh The p-value threshold to determine if a correlation is significant. Default is
 #' the common 0.05.
-#' @param out.format The format of subsets of data based on the dating confidence ranking. Options
-#' are "rwl" or "long".
+#' @param min.samp.depth The minimum sample depth (number of series) to allow in reference chronologies.
 #' @param seg.penalty Sets the cost of increasingly large segment offsets. Default is 5.
-#' @param min.seg The shortest potential bad segment reported
+#' @param min.seg The shortest potential bad segment reported. Default is 20 years.
+#' @param out.format The format of subsets of data based on the dating confidence ranking. Options are "rwl" or "long".
 #'
 #' @details
 #' \code{\link{xd_check}} does a standardization/normalization on all individual series within the
@@ -104,10 +104,11 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                      ref = NULL, # a single reference data.frame or a list of references.
                      std.method = "p2yrsL", # standardization method
                      max.offset = 10, # max offset in years to check
-                     p.thresh = 0.05,
-                     out.format = "rwl",
+                     p.thresh = 0.05, # significance threshold
+                     min.samp.depth = 5, # minimum sample depth for reference chronologies
                      seg.penalty = 5, # cost per year of offset change in segment path
-                     min.seg = 20 # shortest segment reported (years)
+                     min.seg = 20, # shortest segment reported (years)
+                     out.format = "rwl" # Output format
 ) {
   . <- j_variable <- NULL
   ## Error catching
@@ -290,14 +291,22 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                                                           DescTools::TukeyBiweight(std.series, na.rm = TRUE),
                                                         samp.depth = .N),
                                                       by = year]
-                       setorder(loo.chron, year)
+                       data.table::setorder(loo.chron, year)
 
-                       loo.chron <- loo.chron[samp.depth >= 10,] # enforce minimum sample depth
+                       # enforce minimum sample depth
+                       deep.rng <- loo.chron[, range(which(samp.depth >= min.samp.depth))]
+                       loo.chron <- loo.chron[deep.rng[1]:deep.rng[2],] # trim the ends only
+
+                       # Look for sample depth gaps and warn
+                       gaps <- loo.chron[samp.depth < min.samp.depth, year]
+                       if (length(gaps)) warning(paste("LOO has less than", min.samp.depth,
+                                                       "series in these years:"),
+                                                 paste(gaps, collapse = ", "))
 
                        # Get the possible lag years for the series
                        lags.df <- lapply(lags, FUN = \(n.lag) {
                          this.lag <- data.table::data.table(this.series$year + n.lag)
-                         setnames(this.lag, old = "V1", new = paste0("lag", n.lag, ".year"))
+                         data.table::setnames(this.lag, old = "V1", new = paste0("lag", n.lag, ".year"))
                          this.lag
                        }) |> data.table::cbindlist()
 
@@ -345,14 +354,24 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
   # Make single chronologies for the rest - if they exist
   if (length(std.all) > 1) {
     # This will be a list of length 1 to 3 (or n refs)
-    std.chrons <- lapply(std.all[!(names(std.all) %in% "data")],
-                         FUN = \(this.ref) {
-                           std.chron <- this.ref[, .(std.chron = DescTools::TukeyBiweight(std.series, na.rm = TRUE),
-                                                     samp.depth = .N),
-                                                 by = year]
-                           setorder(std.chron, year)
-                           std.chron[samp.depth >= 10,] # enforce minimum sample depth
-                         })
+    std.chrons <- Map(f = \(this.ref, nm) {
+      std.chron <- this.ref[, .(std.chron = DescTools::TukeyBiweight(std.series, na.rm = TRUE),
+                                samp.depth = .N),
+                            by = year]
+      data.table::setorder(std.chron, year)
+      # enforce minimum sample depth
+      deep.rng <- std.chron[, range(which(samp.depth >= min.samp.depth))]
+      std.chron <- std.chron[deep.rng[1]:deep.rng[2],] # trim the ends only
+
+      # Look for sample depth gaps and warn
+      gaps <- std.chron[samp.depth < min.samp.depth,]$year
+      if (length(gaps)) warning(paste(nm, " has less than", min.samp.depth,
+                                      "series in these years:"),
+                                paste(gaps, collapse = ", "))
+      std.chron
+
+    }, this.ref = std.all[!(names(std.all) %in% "data")],
+    nm = names(std.all[!(names(std.all) %in% "data")]))
 
     data.refs <- lapply(std.chrons, FUN = \(this.chron) {
 
@@ -362,7 +381,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                            # Get the possible lag years
                            lags.df <- lapply(lags, FUN = \(n.lag) {
                              this.lag <- data.table::data.table(this.series$year + n.lag)
-                             setnames(this.lag, old = "V1", new = paste0("lag", n.lag, ".year"))
+                             data.table::setnames(this.lag, old = "V1", new = paste0("lag", n.lag, ".year"))
                              this.lag
                            }) |> data.table::cbindlist()
 

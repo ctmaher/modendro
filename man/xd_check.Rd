@@ -10,9 +10,10 @@ xd_check(
   std.method = "p2yrsL",
   max.offset = 10,
   p.thresh = 0.05,
-  out.format = "rwl",
+  min.samp.depth = 5,
   seg.penalty = 5,
-  min.seg = 20
+  min.seg = 20,
+  out.format = "rwl"
 )
 }
 \arguments{
@@ -35,12 +36,13 @@ between series and references must be at least 15 years.}
 \item{p.thresh}{The p-value threshold to determine if a correlation is significant. Default is
 the common 0.05.}
 
-\item{out.format}{The format of subsets of data based on the dating confidence ranking. Options
-are "rwl" or "long".}
+\item{min.samp.depth}{The minimum sample depth (number of series) to allow in reference chronologies.}
 
 \item{seg.penalty}{Sets the cost of increasingly large segment offsets. Default is 5.}
 
-\item{min.seg}{The shortest potential bad segment reported}
+\item{min.seg}{The shortest potential bad segment reported. Default is 20 years.}
+
+\item{out.format}{The format of subsets of data based on the dating confidence ranking. Options are "rwl" or "long".}
 }
 \value{
 A list containing 1) the partitioned results based on relative confidence (itself a
