@@ -76,11 +76,11 @@
 #' up as bad in at least 2/n.refs to be flagged). This assumes you have good references! Note that
 #' using only LOO (no external references) is not as strict and will let through more noise.
 #'
-#' The basic ranking of dating confidence here is based on two basic criteria: 1) is the
-#' whole-series correlation best as dated? and 2) is the correlation significant as dated? These
-#' criteria are assessed for each reference comparison. For the highest confidence group, potential
-#' bad segments are not allowed. The more references you have, the higher your overall confidence
-#' should be.
+#' The basic ranking of dating confidence here is based on three basic criteria: 1) is the
+#' whole-series correlation best as dated? 2) is the correlation significant as dated? and 3) are
+#' there any segment flags? These criteria are assessed for each reference comparison. For the
+#' highest confidence group, potential bad segments are not allowed. The more references you have,
+#' the higher your overall confidence should be.
 #'
 #' @return A list containing 1) the partitioned results based on relative confidence (itself a
 #' 4-element list), 2) the raw correlation results in a nested list for easy viewing in RStudio,
@@ -106,9 +106,9 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                      max.offset = 10, # max offset in years to check
                      p.thresh = 0.05, # significance threshold
                      min.samp.depth = 5, # minimum sample depth for reference chronologies
+                     out.format = "rwl",
                      seg.penalty = 5, # cost per year of offset change in segment path
-                     min.seg = 20, # shortest segment reported (years)
-                     out.format = "rwl" # Output format
+                     min.seg = 20 # shortest segment reported (years)
 ) {
   . <- j_variable <- NULL
   ## Error catching
@@ -440,12 +440,12 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                                    min.seg = min.seg,
                                    p.thresh = p.thresh))
     }),
-    idcol = "reference")
+    idcol = "ref")
   seg.res <- seg_agree(seg.res, n.refs = n.refs)
   # Filter based on agreement among references
   min.agree <- min(2L, n.refs) # min.agree = 1 when LOO is the only reference
   if (nrow(seg.res)) {
-    seg.res <- seg.res[as.integer(sub("/.*", "", agreement)) >= min.agree]
+    seg.res <- seg.res[as.integer(sub("/.*", "", ref.agree)) >= min.agree]
   }
 
   ## Run the overall correlations between each series and each reference
@@ -455,7 +455,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
     mapply(FUN = \(this.series, series.name) {
       if (length(this.series) == 0) { # Handle really short series properly (no lags possible)
         all.lags <- data.table::data.table(series = series.name,
-                                           reference = these.names,
+                                           ref = these.names,
                                            offset = 0,
                                            overlap = NA,
                                            cor.coef = NA,
@@ -479,7 +479,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
           }
 
           res.df <- data.table::data.table(series = this.lag$series[1],
-                                           reference = these.names,
+                                           ref = these.names,
                                            offset = this.lag$lag[1],
                                            overlap = overlap,
                                            cor.coef = cor.coef,
@@ -511,7 +511,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                       sugg.OD = sugg.OD + as.numeric(offset))]
 
   # Reorganize the columns
-  cor.res.raw1 <- cor.res.raw1[, c("series","reference","offset","sugg.ID","sugg.OD",
+  cor.res.raw1 <- cor.res.raw1[, c("series","ref","offset","sugg.ID","sugg.OD",
                                    "overlap","cor.coef","p.val","T.val")]
   # Add actual overlap to series that didn't have enough overlap for correlations
   # cor.res.raw1$overlap <- ifelse(is.na(cor.res.raw1$overlap),
@@ -521,7 +521,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
   ## Sort/filter/arrange this massive amount of data into a useful output
   # First step is to reorganize into a list that can be perused easily by the user
   cor.res <- lapply(split(cor.res.raw1, f = cor.res.raw1$series), FUN = \(this.series) {
-    lapply(split(this.series, f = this.series$reference), FUN = \(this.combo) {
+    lapply(split(this.series, f = this.series$ref), FUN = \(this.combo) {
       data.table::setorder(this.combo, -cor.coef, na.last = TRUE)
       this.combo#[1:5,]
     })
@@ -537,19 +537,19 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
 
   cor.res.message <- lapply(split(cor.res.raw1, f = cor.res.raw1$series), FUN = \(this.series) {
 
-    this.series.sum <- lapply(split(this.series, f = this.series$reference),
+    this.series.sum <- lapply(split(this.series, f = this.series$ref),
                               FUN = \(this.combo) {
                                 data.table::setorder(this.combo, -cor.coef, na.last = TRUE)
                                 #rownames(this.combo) <- 1:nrow(this.combo)
                                 as.dated <- this.combo[offset %in% "0",]
                                 if (!nrow(as.dated)) {
                                   return(data.table::data.table(series = this.combo$series[1],
-                                                                reference = this.combo$reference[1],
+                                                                ref = this.combo$ref[1],
                                                                 best.as.dated = 0, sig.as.dated = 0))
                                 } else {
 
                                   data.table::data.table(series = as.dated$series,
-                                                         reference = this.combo$reference[1],
+                                                         ref = this.combo$ref[1],
                                                          best.as.dated = data.table::fifelse(which(this.combo$offset %in% "0")
                                                                                              %in% "1" &
                                                                                                nrow(this.combo) > 1, 1, 0),
@@ -562,7 +562,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
 
     # I need to figure out which of the references (including LOO) have correlations for
     # this.series as dated.
-    these.refs <- this.series[, .(ncorrs = length(na.omit(cor.coef))), by = reference]
+    these.refs <- this.series[, .(ncorrs = length(na.omit(cor.coef))), by = ref]
 
     agg.df <- this.series.sum[, .(best.as.dated = paste(sum(best.as.dated), n.refs, sep = "/"),
                                   sig.as.dated = paste(sum(sig.as.dated), n.refs, sep = "/")),
@@ -573,13 +573,13 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
 
     ## Add the correlation coefficients for as dated
     # Which refs do we have correlation coefs for?
-    # cor.coefs <- this.series[offset %in% "0", .(cor.coef = cor.coef), by = .(series, reference)]
+    # cor.coefs <- this.series[offset %in% "0", .(cor.coef = cor.coef), by = .(series, ref)]
     # cor.colnames <- paste0("as.dated.", names(data.refs.list), ".corr")
     # agg.df[, (cor.colnames) := as.list(cor.coefs$cor.coef)]
-    cor.coefs <- this.series[offset %in% "0", .(reference, cor.coef)]
+    cor.coefs <- this.series[offset %in% "0", .(ref, cor.coef)]
     cor.colnames <- paste0("as.dated.", names(data.refs.list), ".corr")
     agg.df[, (cor.colnames) := as.list(
-      cor.coefs$cor.coef[match(names(data.refs.list), cor.coefs$reference)])]
+      cor.coefs$cor.coef[match(names(data.refs.list), cor.coefs$ref)])]
 
     agg.df[, message := fifelse(nrow(these.refs[ncorrs == 0]) == 0,
                                 paste("checked against",
@@ -590,7 +590,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                                         paste("not checked against any",
                                               "references due to overlap <", min.overlap, "yrs"),
                                         paste("not checked against",
-                                              paste(these.refs[ncorrs == 0]$reference,
+                                              paste(these.refs[ncorrs == 0]$ref,
                                                     collapse = ifelse(nrow(these.refs) > 2, ", ", " & ")),
                                               "due to overlap <", min.overlap, "yrs")))]
 
@@ -600,8 +600,8 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
   }) |> data.table::rbindlist()
 
   seg.max <- if (nrow(seg.res)) {
-    seg.res[as.integer(sub("/.*", "", agreement)) >= min.agree,
-            .(n = max(c(0L, as.integer(sub("/.*", "", agreement))))), by = series]
+    seg.res[as.integer(sub("/.*", "", ref.agree)) >= min.agree,
+            .(n = max(c(0L, as.integer(sub("/.*", "", ref.agree))))), by = series]
   } else data.table::data.table(series = character(), n = integer())
 
   cor.res.message[seg.max, on = "series", seg.n := i.n]

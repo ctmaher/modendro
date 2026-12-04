@@ -73,10 +73,10 @@ seg_agree <- function(seg.res, n.refs, min.frac = 0.5) {
   if (!nrow(seg.res)) return(seg.res)
   seg.res[, seg.id := .I]
   yrs <- seg.res[, .(series.year = seg.start:seg.end),
-                 by = .(seg.id, series, reference, offset)]
+                 by = .(seg.id, series, ref, offset)]
   m <- yrs[yrs, on = .(series, offset, series.year),
            allow.cartesian = TRUE, nomatch = 0L] # i.* = focal segment
-  cov <- m[, .(n.yrs = .N), by = .(seg.id = i.seg.id, other = reference)]
+  cov <- m[, .(n.yrs = .N), by = .(seg.id = i.seg.id, other = ref)]
   cov[seg.res, on = "seg.id", len := i.seg.end - i.seg.start + 1]
   agree <- cov[n.yrs / len >= min.frac,
                .(n.agree = data.table::uniqueN(other),
@@ -84,8 +84,8 @@ seg_agree <- function(seg.res, n.refs, min.frac = 0.5) {
                by = seg.id]
   seg.res[agree, on = "seg.id",
           `:=`(n.agree = i.n.agree, agree.refs = i.agree.refs)]
-  seg.res[, agreement := paste(n.agree, n.refs, sep = "/")]
+  seg.res[, ref.agree := paste(n.agree, n.refs, sep = "/")]
   data.table::setorder(seg.res, series, -offset.corr, -n.agree)
-  seg.res[, .(series, offset, seg.end, seg.len,
-              as.dated.corr, as.dated.p, offset.corr, offset.p, agreement, agree.refs)]
+  seg.res[, .(series, ref, offset, seg.start, seg.end,
+              as.dated.corr, as.dated.p, offset.corr, offset.p, ref.agree)]
 }

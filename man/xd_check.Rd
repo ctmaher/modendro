@@ -11,9 +11,9 @@ xd_check(
   max.offset = 10,
   p.thresh = 0.05,
   min.samp.depth = 5,
+  out.format = "rwl",
   seg.penalty = 5,
-  min.seg = 20,
-  out.format = "rwl"
+  min.seg = 20
 )
 }
 \arguments{
@@ -38,11 +38,11 @@ the common 0.05.}
 
 \item{min.samp.depth}{The minimum sample depth (number of series) to allow in reference chronologies.}
 
+\item{out.format}{The format of subsets of data based on the dating confidence ranking. Options are "rwl" or "long".}
+
 \item{seg.penalty}{Sets the cost of increasingly large segment offsets. Default is 5.}
 
 \item{min.seg}{The shortest potential bad segment reported. Default is 20 years.}
-
-\item{out.format}{The format of subsets of data based on the dating confidence ranking. Options are "rwl" or "long".}
 }
 \value{
 A list containing 1) the partitioned results based on relative confidence (itself a
@@ -105,11 +105,11 @@ that show up in only 1/n.refs are considered noise and are not returned (a segme
 up as bad in at least 2/n.refs to be flagged). This assumes you have good references! Note that
 using only LOO (no external references) is not as strict and will let through more noise.
 
-The basic ranking of dating confidence here is based on two basic criteria: 1) is the
-whole-series correlation best as dated? and 2) is the correlation significant as dated? These
-criteria are assessed for each reference comparison. For the highest confidence group, potential
-bad segments are not allowed. The more references you have, the higher your overall confidence
-should be.
+The basic ranking of dating confidence here is based on three basic criteria: 1) is the
+whole-series correlation best as dated? 2) is the correlation significant as dated? and 3) are
+there any segment flags? These criteria are assessed for each reference comparison. For the
+highest confidence group, potential bad segments are not allowed. The more references you have,
+the higher your overall confidence should be.
 }
 \examples{
 # Examples to come
