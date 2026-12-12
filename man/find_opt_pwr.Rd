@@ -4,15 +4,16 @@
 \alias{find_opt_pwr}
 \title{Find the optimal power for transforming a tree ring series to approximate homoscedasticity}
 \usage{
-find_opt_pwr(rwl = NULL)
+find_opt_pwr(data = NULL)
 }
 \arguments{
-\item{rwl}{A rwl object (read in by dplR's  \code{\link[dplR]{read.rwl}}). Essentially a
-data.frame with columns names as series IDs and years as rownames.}
+\item{data}{The collection of raw tree-ring series you wish to disturbance-detrend. Can be
+rwl-format (e.g., read in by \code{\link[dplR]{read.rwl}}) or long-format (\code{data.frame} or
+\code{data.table}). If long-format, you need at least these 3 columns: \code{"series"}, \code{"year"}, & \code{"rw"}.}
 }
 \value{
-A named numeric vector with the series IDs (colnames) and the estimated optimal power
-of transformation for each series -or- a numeric vector of length 1.
+A data.table with the series IDs (colnames) and the estimated optimal power
+of transformation for each series.
 }
 \description{
 Use a spread versus level method to estimate the optimal power of transformation for a tree

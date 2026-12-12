@@ -20,11 +20,12 @@
 #'  package, the final determination of how to transform series is performed in the
 #'  \code{\link{pwr_t_rwl}} function, per Cook & Peters (1997).
 #'
-#' @param rwl A rwl object (read in by dplR's  \code{\link[dplR]{read.rwl}}). Essentially a
-#' data.frame with columns names as series IDs and years as rownames.
+#' @param data The collection of raw tree-ring series you wish to disturbance-detrend. Can be
+#' rwl-format (e.g., read in by \code{\link[dplR]{read.rwl}}) or long-format (`data.frame` or
+#' `data.table`). If long-format, you need at least these 3 columns: `"series"`, `"year"`, & `"rw"`.
 #'
-#' @return A named numeric vector with the series IDs (colnames) and the estimated optimal power
-#' of transformation for each series -or- a numeric vector of length 1.
+#' @return A data.table with the series IDs (colnames) and the estimated optimal power
+#' of transformation for each series.
 #'
 #' @references
 #' Cook, E. R., and Peters, K. (1997) Calculating unbiased tree-ring indices for the study of
@@ -46,146 +47,43 @@
 #' find_opt_pwr(rwl = ca533, universal = TRUE)
 
 
-find_opt_pwr <- function(rwl = NULL) {
+find_opt_pwr <- function(data = NULL) {
   . <- j_variable <- NULL
 
-  # Error catching
+  #### Error catching
+  # The function cannot do anything if data is NULL
   stopifnot(
-    "rwl is not an object of class 'rwl', 'data.frame', or 'matrix'" =
-      data.class(rwl) %in% "rwl" |
-      data.class(rwl) %in% "data.frame" |
-      data.class(rwl) %in% "matrix"
+    "You must provide tree-ring data to the data argument" =
+      !is.null(data)
   )
 
-  stopifnot(
-    "rwl has no rownames (must be years only) or no colnames (must be series IDs only)" =
-      !is.null(rownames(rwl)) |
-      !is.null(colnames(rwl))
-  )
+  #### data format detection and conversion ####
+  # Also does some quality checking. Leverages rwl_longer() and longer_rwl()
+  data <- rwl_dt_conv(data = data,
+                      series.name = "series",
+                      dat.name = "rw",
+                      new.val.internal.na = 0)
 
-  # stopifnot(
-  #   "'universal' argument must be a logical vector (TRUE or FALSE)" =
-  #     is.logical(universal)
-  # )
-  #
-  # stopifnot(
-  #   "'ID.group.substr' argument must be NULL or a 2-element vector" =
-  #     length(ID.group.substr) == 2 |
-  #     is.null(ID.group.substr)
-  # )
-  #
-  ## Determine if rwl or not, then do the appropriate conversions (to long-format data.table)
 
-  if (apply(rwl, MARGIN = 2, FUN = \(x) all(is.na(x))) |> any() == TRUE) {
-    these_are_NA <-
-      colnames(rwl)[which(apply(rwl, MARGIN = 2, FUN = \(x) all(is.na(x))) == TRUE)]
-    stop("The following series have no values (all NAs): " ,
-         paste(these_are_NA, collapse = ", "))
-  }
+  # Calculate absolute value of 1st differences and cumsum for 2-year means
+  data[, `:=`(diffs = abs(c(NA_real_, diff(rw, lag = 1, differences = 1))),
+              cs = cumsum(rw)),
+       by = "series"]
 
-  orig.IDs <- colnames(rwl) # original series names in original order
-
-  # absolute value of 1st differences.
-  # set up lagged vector for 1st differences
-  rwl.lag <-
-    rbind(rep(NA, ncol(rwl)), rwl[1:(nrow(rwl) - 1), , drop = FALSE])
-
-  rwl.lag <- rwl.lag[, orig.IDs]
-
-  # absolute value of 1st differences
-  # Cook & Peters equate this as the standard deviation (it is not the same, but 1st differences
-  # are what they use).
-  diffs <- abs(rwl - rwl.lag)
-  lmean <- (rwl + rwl.lag) / 2
-
-  diffs <- diffs[, orig.IDs, drop = FALSE]
-  lmean <- lmean[, orig.IDs, drop = FALSE]
+  # Calculate 2-year means
+  data[, lmean := c(NA, cs[2], cs[3:length(cs)] - cs[1:(length(cs) - 2)]) / 2,
+       by = "series"]
 
   # Any zero values in diffs or means should be avoided
-  diffs.ind <- which(diffs < 0.001, arr.ind = TRUE)
-  lmean.ind <- which(lmean < 0.001, arr.ind = TRUE)
+  data <- data[!(diffs < 0.001 | lmean < 0.001),]
 
-  diffs[diffs.ind] <- NA
-  diffs[lmean.ind] <- NA
-  lmean[diffs.ind] <- NA
-  lmean[lmean.ind] <- NA
+  data.table::setorder(data, series, year)
 
-  # Make into long-format dfs using the modendro function rwl_longer
-
-  diffs.long <- suppressWarnings(rwl_longer(diffs, series.name = "series",
-                                            dat.name = "diff", trim = TRUE, new.val.internal.na = NULL))
-
-  lmean.long <- suppressWarnings(rwl_longer(lmean, series.name = "series",
-                                            dat.name = "lmean", trim = TRUE, new.val.internal.na = NULL))
-
-  diff.lmean <- diffs.long[lmean.long, on = c("year","series")]
-  data.table::setorder(diff.lmean, series, year)
-
-  #if (universal == FALSE) {
 
   # Get the individual slopes for each series & then
   # determine optimal power of transformation for each series by subtracting slope from 1
-  slopes <- diff.lmean[, .(opt.pwr = abs(1 - lm(log10(diff) ~ log10(lmean),
-                                                na.action = "na.exclude")$coefficients[2][[1]])),
-                       by = series]
+  data[, .(opt.pwr = abs(1 - lm(log10(diffs) ~ log10(lmean),
+                                na.action = "na.exclude")$coefficients[2][[1]])),
+       by = "series"]
 
-  # Old code (partially updated) fro "universal" power of transformation
-  # I don't think this is an appropriate method, however.
-  # } else {
-  #
-  #   if (is.null(ID.group.substr)) {
-  #
-  #     univ.slope <- diff.lmean[,.(lm(log10(diff) ~ log10(lmean),
-  #                      na.action = "na.exclude")$coefficients[2][[1]])] |> as.numeric()
-  #
-  #     # Universal estimate with random slope & intercept for each series, and random intercept
-  #     # for each year across all series
-  #     # univ.slopes <- lmer(log10(diff) ~ log10(lmean) + (log10(lmean)|series) + (1|year),
-  #     # data = diff.lmean)
-  #     # The median of all random slopes
-  #     # univ.slope <- coef(univ.slopes)$series[,"log10(lmean)"] |> median()
-  #
-  #     # Alternate ideas
-  #     # slopes4 <- lmer(log10(diff) ~ log10(lmean) + (1|series) + (1|year), data = diff.lmean)
-  #     # slopes4
-  #     #
-  #     # slopes5 <- lmer(log10(diff) ~ log10(lmean) + (1|year), data = diff.lmean)
-  #     # slopes5
-  #
-  #     # Determine optimal power of transformation by subtracting universal slope from 1,
-  #     # repeat for all series and return a named numeric
-  #     univ.slopes <- rep(abs(1 - univ.slope), length(orig.IDs))
-  #     names(univ.slopes) <- orig.IDs
-  #     univ.slopes[orig.IDs]
-  #
-  #   } else {
-  #     diff.lmean$group <- substr(diff.lmean$series,
-  #                                start = ID.group.substr[[1]],
-  #                                stop = ID.group.substr[[2]])
-  #
-  #     # Split the df into a list - i.e., dfs for each group
-  #     diff.lmean.list <- split(diff.lmean, f = diff.lmean$group)
-  #
-  #     # Get the slopes for each group of series
-  #     slopes <- lapply(diff.lmean.list, FUN = \(x) {
-  #       lm(log10(x[,"diff"]) ~ log10(x[,"lmean"]), na.action = "na.exclude")$coefficients[2][[1]]
-  #     }) |>
-  #       unlist() |>
-  #       as.data.frame()
-  #
-  #     colnames(slopes) <- "slope"
-  #     slopes$group <- row.names(slopes)
-  #
-  #
-  #     # Match up the group slopes to the appropriate series IDs
-  #     diff.lmean.slope <- merge(diff.lmean, slopes, by = "group")
-  #
-  #     # Extract just the slopes as a named numeric
-  #     slopes.num <- diff.lmean.slope[diff.lmean.slope$series %in% orig.IDs, "slope"]
-  #     names(slopes.num) <- diff.lmean.slope[diff.lmean.slope$series %in% orig.IDs, "series"]
-  #
-  #     # Determine optimal power of transformation for each series by subtracting slope from 1
-  #     abs(1 - slopes.num)[orig.IDs]# Make double sure the order matches the original rwl
-  #   }
-  # }
 } ## End of function

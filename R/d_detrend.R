@@ -245,7 +245,7 @@ d_detrend <- function(data = NULL,
                       detrend.method = "AgeDepSpline",
                       nyrs = c(10, 30),
                       event.type = "release") {
-  . <- j_variable <- NULL
+
   #### Error catching
   # The function cannot do anything if data is NULL
   stopifnot(
@@ -331,29 +331,12 @@ d_detrend <- function(data = NULL,
   #### Power transform the ring width here
   orig.IDs <- unique(data[["series"]])
   # Find the optimal power of transformation and transform the series
-  pt.list <- pwr_t_rwl(longer_rwl(data = data, series.name = "series", dat.name = "rw"))
-  # The transformed series
-  pt.long <- pt.list[["Transformed ring widths"]][, orig.IDs] |>
-    rwl_longer(series.name = "series", dat.name = "pt.rw")
-
-  # Info about transformations - will need this for back transforming
-  mess.df <- pt.list[["Transformation metadata"]] |> data.table::rbindlist()
-
-  # Merge the ring widths with the power transformed widths & the transformation info
-  series.long1 <- data[pt.long, on = c("series", "year")]
-  # series.long1 <- base::merge(data,
-  #                             pt.long,
-  #                             by = c("series", "year"),
-  #                             all = TRUE)
-
-  series.long <- series.long1[mess.df, on = "series"]
-  #series.long <- base::merge(series.long1, mess.df, by = "series", all = TRUE)
-
+  pt.long <- pwr_t(data)
 
   ## Radial growth averaging to identify disturbance events releases and suppressions
   # Percent growth change
 
-  mov.avgs <- base::lapply(split(series.long, f = series.long$series), FUN = \(this.series) {
+  mov.avgs <- base::lapply(split(pt.long, f = pt.long$series), FUN = \(this.series) {
     # Make sure series are in temporal order
 
     #this.series <- this.series[order(this.series[["year"]]), ]

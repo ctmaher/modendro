@@ -1,6 +1,6 @@
 Package: modendro
 Title: modendro: more dendro (tree-ring) functions in R
-Version: 0.9.7.3
+Version: 0.9.7.4
 Authors@R: 
     person("Colin", "Maher", , "cmbristlecone@gmail.com", role = c("aut", "cre"),
            comment = c(ORCID = "https://orcid.org/0000-0001-8409-7775"))
@@ -30,5 +30,5 @@ Suggests:
 URL: https://github.com/ctmaher/modendro
 BugReports: https://github.com/ctmaher/modendro/issues
 LazyData: true
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3

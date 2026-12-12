@@ -172,11 +172,10 @@ cp_detrend <-
     orig.IDs <- names(rwl) # capture the original names in their original order
 
     # Find the optimal power of transformation and transform the series
-    trans.list <- pwr_t_rwl(rwl) # Returns a list
-    trans <- trans.list[["Transformed ring widths"]][,orig.IDs] # The transformed series
-    mess.df <- trans.list[["Transformation metadata"]] # Info about transformations
-
-
+    ## Patch to use the new pwr_t() function, which returns a data.table, not a list
+    trans.dt <- pwr_t(rwl) # Returns a data.table
+    trans <- longer_rwl(data = trans.dt, series.name = "series", dat.name = "pt.rw")[,orig.IDs] # The transformed series as an rwl
+    mess.df <- as.data.frame(trans.dt[, .(action = action[1]), by = "series"]) # Info about transformations
 
     # detrend the transformed series
     detr.result <-
