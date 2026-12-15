@@ -48,6 +48,7 @@
 
 
 find_opt_pwr <- function(data = NULL) {
+  # data.table line
   . <- j_variable <- NULL
 
   #### Error catching

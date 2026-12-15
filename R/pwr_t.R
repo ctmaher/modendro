@@ -43,6 +43,7 @@
 #' pwr_t(rwl = ca533)
 
 pwr_t <- function(data = NULL) {
+  # data.table line
   . <- j_variable <- NULL
 
   #### Error catching

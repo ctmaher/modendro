@@ -245,6 +245,8 @@ d_detrend <- function(data = NULL,
                       detrend.method = "AgeDepSpline",
                       nyrs = c(10, 30),
                       event.type = "release") {
+  # data.table line
+  . <- j_variable <- NULL
 
   #### Error catching
   # The function cannot do anything if data is NULL

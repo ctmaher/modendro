@@ -110,6 +110,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
                      seg.penalty = 5, # cost per year of offset change in segment path
                      min.seg = 20 # shortest segment reported (years)
 ) {
+  # data.table line
   . <- j_variable <- NULL
   ## Error catching
   # The function cannot do anything if data is NULL
@@ -433,14 +434,18 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
 
   ### Do the segment checks
   n.refs <- length(data.refs.list)
-  seg.res <- data.table::rbindlist(
+  seg.res <-
     lapply(data.refs.list, \(this.ref) {
-      data.table::rbindlist(lapply(this.ref, seg_path,
-                                   penalty = seg.penalty,
-                                   min.seg = min.seg,
-                                   p.thresh = p.thresh))
-    }),
-    idcol = "ref")
+      lapply(
+        this.ref,
+        seg_path, # FUN
+        penalty = seg.penalty, # Args to pass to FUN
+        min.seg = min.seg,
+        p.thresh = p.thresh
+      ) |>
+        data.table::rbindlist()
+    }) |>
+    data.table::rbindlist(idcol = "ref")
   seg.res <- seg_agree(seg.res, n.refs = n.refs)
   # Filter based on agreement among references
   min.agree <- min(2L, n.refs) # min.agree = 1 when LOO is the only reference
@@ -533,7 +538,7 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
 
   # Perhaps the best way (consider if all the references have best as dated and are significant)
   #n.refs <- length(data.refs.list)
-  all.bad <- paste("0", n.refs, sep = "/")
+  no.refs <- paste("0", n.refs, sep = "/")
 
   cor.res.message <- lapply(split(cor.res.raw1, f = cor.res.raw1$series), FUN = \(this.series) {
 
@@ -581,18 +586,18 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
     agg.df[, (cor.colnames) := as.list(
       cor.coefs$cor.coef[match(names(data.refs.list), cor.coefs$ref)])]
 
-    agg.df[, message := fifelse(nrow(these.refs[ncorrs == 0]) == 0,
-                                paste("checked against",
-                                      n.refs,
-                                      fifelse(n.refs == 1,
-                                              "reference", "references")),
-                                fifelse(nrow(these.refs[ncorrs == 0]) == nrow(these.refs),
-                                        paste("not checked against any",
-                                              "references due to overlap <", min.overlap, "yrs"),
-                                        paste("not checked against",
-                                              paste(these.refs[ncorrs == 0]$ref,
-                                                    collapse = ifelse(nrow(these.refs) > 2, ", ", " & ")),
-                                              "due to overlap <", min.overlap, "yrs")))]
+    agg.df[, message := data.table::fifelse(nrow(these.refs[ncorrs == 0]) == 0,
+                                            paste("checked against",
+                                                  n.refs,
+                                                  data.table::fifelse(n.refs == 1,
+                                                                      "reference", "references")),
+                                            data.table::fifelse(nrow(these.refs[ncorrs == 0]) == nrow(these.refs),
+                                                                paste("not checked against any",
+                                                                      "references due to overlap <", min.overlap, "yrs"),
+                                                                paste("not checked against",
+                                                                      paste(these.refs[ncorrs == 0]$ref,
+                                                                            collapse = data.table::fifelse(nrow(these.refs) > 2, ", ", " & ")),
+                                                                      "due to overlap <", min.overlap, "yrs")))]
 
 
     agg.df
@@ -607,17 +612,20 @@ xd_check <- function(data = NULL, # the data you are checking. long format or rw
   cor.res.message[seg.max, on = "series", seg.n := i.n]
   cor.res.message[, seg.flag := paste(data.table::fcoalesce(seg.n, 0L), n.refs, sep = "/")]
   cor.res.message[, seg.n := NULL]
+  # Re-arrange the columns
+  data.table::setcolorder(cor.res.message, "seg.flag", after = "sig.as.dated")
 
   # Now we can generate different subsets of cor.res.message to represent different categories
   # of caution / or confidence in the dating. c("Lowest conf.", "Medium conf.", "Highest conf.")
-  all.good <- paste(n.refs, n.refs, sep = "/")
+  all.refs <- paste(n.refs, n.refs, sep = "/")
 
-  hi <- cor.res.message[best.as.dated %in% all.good &
-                          sig.as.dated %in% all.good &
-                          seg.flag %in% paste("0", n.refs, sep = "/"),]
+  hi <- cor.res.message[best.as.dated %in% all.refs &
+                          sig.as.dated %in% all.refs &
+                          seg.flag %in% no.refs,]
 
-  lo <- cor.res.message[best.as.dated %in% all.bad |
-                          sig.as.dated %in% all.bad,]
+  lo <- cor.res.message[best.as.dated %in% no.refs |
+                          sig.as.dated %in% no.refs |
+                          seg.flag %in% all.refs,]
 
   mi <- cor.res.message[!series %in% c(hi$series, lo$series),]
 
