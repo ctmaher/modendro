@@ -292,16 +292,19 @@ ci_detect <- function(rwl = NULL,
   # Undo any transformation - this results in a "disturbance-free" series in original units
   untransformed <- mapply(FUN = \(x, y) {
     # Undo the transformations
-    if (x$action %in% "log10 transformed") {
+    this.ID <- cp_out[["Transformation metadata"]][cp_out[["Transformation metadata"]]$series %in% x,]
+    if (this.ID$action %in%
+        "log10 transformed") {
       10^y
     } else {
-      if (x$action %in% "Power transformed") {
-        y^(1/as.numeric(x$opt.pwr))
+      if (this.ID$action %in%
+          "Power transformed") {
+        y^(1/as.numeric(this.ID$opt.pwr))
       } else {
         y
       }
     }
-  }, x = cp_out[["Transformation metadata"]][orig.IDs], # Make sure they share the same order!
+  }, x = orig.IDs, # Make sure they share the same order!
   y = retrended[orig.IDs])
 
   # Calculate the disturbance index -
@@ -379,6 +382,9 @@ ci_detect <- function(rwl = NULL,
   names(ci_output_list) <- c("Disturbance-free series", "Disturbance index",
                              "Detected disturbances", "Disturbance removal iterations",
                              "Cook & Peters detrend")
-  ci_output_list
+
+  class(ci_output_list) <- c("list", "ci_detect")
+
+  return(ci_output_list)
 
 } # End of the ci_detect() function

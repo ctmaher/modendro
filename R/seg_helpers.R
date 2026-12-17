@@ -4,24 +4,71 @@
 
 # Help from Claude, 24 Nov 2026
 
+# Pseudocode of a Viterbi function example from Wikipedia
+# (https://en.wikipedia.org/wiki/Viterbi_algorithm)
+
+# function Viterbi(states, init, trans, emit, obs) is
+# input states: S hidden states
+# input init: initial probabilities of each state
+# input trans: S × S transition matrix
+# input emit: S × M emission matrix
+# input obs: sequence of T observations
+#
+# prob ← T × S matrix of zeroes
+# prev ← empty T × S matrix
+# for each state s in states do
+# prob[0][s] = init[s] * emit[s][obs[0]]
+#
+# for t = 1 to T - 1 inclusive do // t = 0 has been dealt with already
+# for each state s in states do
+# for each state r in states do
+# new_prob ← prob[t - 1][r] * trans[r][s] * emit[s][obs[t]]
+# if new_prob > prob[t][s] then
+# prob[t][s] ← new_prob
+# prev[t][s] ← r
+#
+# path ← empty array of length T
+# path[T - 1] ← the state s with maximum prob[T - 1][s]
+# for t = T - 2 to 0 inclusive do
+# path[t] ← prev[t + 1][path[t + 1]]
+#
+# return path
+# end
+
 # Optimal offset path (Viterbi). One offset per series year; maximizes the summed
 # cor.contr minus penalty * |jump| at every change of offset.
 # S: years x lags matrix of cor.contr (NA -> 0); lags: integer lag of each column.
+# Takes the data from one series x one reference for all lags and returns a single path,
+# potentially through multiple lags. Current formulation depends heavily on the penalty to keep
+# paths realistic.
 lag_path <- function(S, lags, penalty = 4) {
-  n <- nrow(S); K <- ncol(S)
-  V <- matrix(0, n, K); B <- matrix(0L, n, K)
-  V[1, ] <- S[1, ]
-  sw <- penalty * abs(outer(lags, lags, "-"))   # rows = from, cols = to
-  if (n > 1) {
-    for (t in 2:n) {
-      cand <- V[t - 1, ] - sw
-      B[t, ] <- max.col(t(cand), ties.method = "first")
-      V[t, ] <- cand[cbind(B[t, ], seq_len(K))] + S[t, ]
+  # Create matrices of 0s
+  n <- nrow(S)
+  K <- ncol(S)
+  V <- matrix(0, n, K)
+  B <- matrix(0L, n, K)
+  colnames(V) <- colnames(B) <- colnames(S)
+  V[1, ] <- S[1, ] # 1st row in S is all 0s
+  # Create penalty matrix based on seg.penalty * abs(lags) - cols are lags, rows are lags
+  sw <- penalty * abs(outer(lags, lags, "-")) # rows = from, cols = to
+  if (n > 1) { # if more than 1 row in the cor.contr lag matrix
+    for (i in 2:n) { # Loop through the rows (years), starting with the second row
+      # The previous row in V - rows are years
+      cand <- V[i - 1, ] - sw # applies penalties in all directions of lags for year i-1
+      # find max position in matrix
+      B[i, ] <- max.col(t(cand), ties.method = "first")
+      V[i, ] <- cand[cbind(B[i, ], seq_len(K))] + S[i, ]
     }
   }
-  path <- integer(n); path[n] <- which.max(V[n, ])
-  if (n > 1) for (t in n:2) path[t - 1] <- B[t, path[t]]
-  lags[path]
+  ## Identify the best path through the V matrix, following the max values of penalized cor.contr
+  path <- integer(n) # empty integer vector with length = n years
+  path[n] <- which.max(V[n, ]) # set last value as max penalized lag value for last year
+  if (n > 1) { # if more than 1 row in the cor.contr lag matrix
+    for (i in n:2) { # Loop backwards through years (back in time)
+      path[i - 1] <- B[i, path[i]]
+    }
+  }
+  lags[path] # translate indices into lag values
 }
 
 # Offset segments for ONE series vs ONE reference.
@@ -34,15 +81,17 @@ seg_path <- function(lag.dfs, penalty = 4, min.seg = 20, p.thresh = 0.05) {
   if (!0L %in% al$lag) return(NULL)            # need as-dated for comparison
   al[, series.year := year - lag]
 
+  # wide version of the correlation contribution series for each lag
   S <- data.table::dcast(al, series.year ~ lag, value.var = "cor.contr")
-  yrs  <- S$series.year
-  lags <- as.integer(colnames(S)[-1])
-  S <- as.matrix(S[, -1]); S[is.na(S)] <- 0
+  yrs  <- S$series.year # Extract years
+  lags <- as.integer(colnames(S)[-1]) # All lags, minus the year column
+  S <- as.matrix(S[, -1]); S[is.na(S)] <- 0 # Convert to matrix, with no years & convert NAs to Os
 
+  # Use the Viterbi algorithm
   path <- data.table::data.table(series.year = yrs,
                                  offset = lag_path(S, lags, penalty))
   segs <- path[, .(seg.start = min(series.year), seg.end = max(series.year), seg.len = .N),
-               by = .(offset, grp = data.table::rleid(offset))]
+               by = .(offset, grp = data.table::rleid(offset))] # run-length encoding
   segs <- segs[offset != 0L & seg.end - seg.start + 1 >= min.seg]
   if (!nrow(segs)) return(NULL)
   segs[, grp := NULL]
@@ -53,7 +102,7 @@ seg_path <- function(lag.dfs, penalty = 4, min.seg = 20, p.thresh = 0.05) {
   l0 <- al[lag == 0L, .(series.year, chron0 = std.chron)]
   segs[, c("as.dated.corr", "as.dated.p", "offset.corr", "offset.p") := {
     k <- offset; a <- seg.start; b <- seg.end
-    s <- l0[al[lag == k & series.year %between% c(a, b)], on = "series.year"]
+    s <- l0[al[lag == k & data.table::between(series.year, lower = a, upper = b)], on = "series.year"]
     ct <- suppressWarnings(cor.test(s$std.series, s$std.chron, method = "spearman"))
     r0 <- tryCatch(suppressWarnings(cor.test(s$std.series, s$chron0, method = "spearman",
                                              use = "complete.obs")),

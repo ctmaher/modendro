@@ -174,8 +174,10 @@ cp_detrend <-
     # Find the optimal power of transformation and transform the series
     ## Patch to use the new pwr_t() function, which returns a data.table, not a list
     trans.dt <- pwr_t(rwl) # Returns a data.table
-    trans <- longer_rwl(data = trans.dt, series.name = "series", dat.name = "pt.rw")[,orig.IDs] # The transformed series as an rwl
-    mess.df <- as.data.frame(trans.dt[, .(action = action[1]), by = "series"]) # Info about transformations
+    # The transformed series as an rwl
+    trans <- longer_rwl(data = trans.dt, series.name = "series", dat.name = "pt.rw")[,orig.IDs]
+    mess.df <- as.data.frame(trans.dt[, .(action = action[1], opt.pwr = opt.pwr[1]),
+                                      by = "series"]) # Info about transformations
 
     # detrend the transformed series
     detr.result <-

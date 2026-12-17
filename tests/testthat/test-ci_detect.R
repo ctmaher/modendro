@@ -40,5 +40,6 @@ test_that("Essential function works - and returns a list", {
     as.data.frame()
   rownames(mat.test) <- 1:50
   colnames(mat.test) <- paste0("series", 1:10)
-  expect_vector(ci_detect(mat.test), ptype = list())
+  out.test <- ci_detect(mat.test)
+  expect_vector(out.test, size = 5)
 })

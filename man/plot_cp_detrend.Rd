@@ -4,7 +4,7 @@
 \alias{plot_cp_detrend}
 \title{Plot the cp_detrend process}
 \usage{
-plot_cp_detrend(cp_out)
+plot_cp_detrend(cp.out)
 }
 \arguments{
 \item{cp_out}{A list produced by the \code{\link{cp_detrend}} function}
