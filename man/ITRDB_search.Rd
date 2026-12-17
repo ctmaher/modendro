@@ -37,11 +37,11 @@ This function harnesses the US National Oceanic & Atmospheric Administration's (
 Center for Environmental Information (NCEI) API interface to find existing tree ring datasets
 in the International Tree Ring Data Bank (ITRDB) based on species and location.
 
-Finding a nearby tree ring dataset of the same (or similar) species as your study is an
+Finding nearby tree ring datasets of the same (or similar) species as your study is an
 important step in the cross-dating process for your samples.
 
-This function does the search, but the downloads have to be done manually. A URL (& doi) are
-included in the output data.frame.
+This function does just the search, but you can use \code{\link{ITRDB_download}} for downloads.
+A URL (& doi) are included in the output data.frame of \code{\link{ITRDB_search}}.
 }
 \details{
 The basic idea for this function derives from: https://www.ncei.noaa.gov/access/paleo-search/api
